@@ -3,11 +3,6 @@
 # Please make sure your custom changes doesn't conflict with values.yaml
 ##################################################################################
 # Merge into your Helm values for the opencrvs-services release.
-platform:
-  repository: ghcr.io/mdminhaj88
-  imagePullSecrets:
-    - name: dockerhub-credentials
-    - name: ghcr-nira-pull-secret
 countryconfig:
   env:
     VERIFIABLE_CREDENTIALS_RAW_JWT_SIGN_URL: "http://countryconfig:3040/certify-issuer/raw/jwt/sign"
