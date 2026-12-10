@@ -200,21 +200,21 @@ jobs:
           echo BACKUP_SERVER_USER=$BACKUP_SERVER_USER >> $env_file
           grep BACKUP_HOST_PRIVATE_KEY $env_file || echo "No restore encryption passphrase to add"
 
-      - name: Preprocess mapping into Secret YAMLs
+      - name: Preprocess ping into Secret YAMLs
         run: |
           set -euo pipefail
           mkdir -p k8s-secrets
 
-          mapping_file=".github/TEMPLATES/secret-mapping-${{ inputs.namespace_template }}.yml"
+          ping_file=".github/TEMPLATES/secret-ping-${{ inputs.namespace_template }}.yml"
 
-          # Iterate over all kubernetes secret names in mapping
-          for secret_name in $(yq e 'keys | .[]' "$mapping_file"); do
+          # Iterate over all kubernetes secret names in ping
+          for secret_name in $(yq e 'keys | .[]' "$ping_file"); do
           skip_manifest=false
-          type=$(yq e ".\"$secret_name\".\"type\"" "$mapping_file")
+          type=$(yq e ".\"$secret_name\".\"type\"" "$ping_file")
           if [ -z "$type" ] || [ "$type" == "null" ]; then
             type="Opaque"
           fi
-          namespace=$(yq e ".\"$secret_name\".\"namespace\"" "$mapping_file")
+          namespace=$(yq e ".\"$secret_name\".\"namespace\"" "$ping_file")
           if [ -z "$namespace" ] || [ "$namespace" = "null" ]; then
             namespace="${{ inputs.namespace_template }}-${{ inputs.environment }}"
           fi
@@ -244,7 +244,7 @@ jobs:
                 echo "  $k8s_var: ''"
                 skip_manifest=true
               fi
-            done < <(yq e ".\"$secret_name\".\"data\"[]" "$mapping_file")
+            done < <(yq e ".\"$secret_name\".\"data\"[]" "$ping_file")
             echo "apiVersion: v1"
             echo "kind: Secret"
             echo "type: $type"
@@ -277,6 +277,23 @@ jobs:
             echo "✅ Generated Docker Registry Secret manifest: k8s-secrets/$DOCKERHUB_SECRET_NAME.yaml"
           else
             echo "ℹ️  Dockerhub credentials not provided, skipping Docker Registry Secret creation for $DOCKERHUB_SECRET_NAME"
+          fi
+      - name: Map GHCR pull credentials if available
+        env:
+          GHCR_USERNAME: ${{ secrets.GHCR_PULL_USERNAME || '' }}
+          GHCR_TOKEN: ${{ secrets.GHCR_PULL_TOKEN || '' }}
+          GHCR_SECRET_NAME: ${{ vars.GHCR_SECRET_NAME || 'ghcr-nira-pull-secret' }}
+          NAMESPACE_TEMPLATE: ${{ inputs.namespace_template }}
+        run: |
+          if [ -n "$GHCR_USERNAME" ] && [ -n "$GHCR_TOKEN" ]; then
+            kubectl create secret docker-registry "$GHCR_SECRET_NAME" \
+              --docker-server=ghcr.io \
+              --docker-username="$GHCR_USERNAME" \
+              --docker-password="$GHCR_TOKEN" \
+              --namespace="${NAMESPACE_TEMPLATE}-${{ inputs.environment }}" \
+              --dry-run=client -o yaml > "k8s-secrets/$GHCR_SECRET_NAME.yaml"
+          else
+            echo "GHCR pull credentials not provided, skipping"
           fi
 
       - name: Apply secrets to Kubernetes
