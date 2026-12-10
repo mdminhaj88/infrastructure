@@ -69,6 +69,7 @@ jobs:
     secrets: inherit
   validate-predeploy:
     uses: ./.github/workflows/validate-opencrvs.yml
+    needs: github-to-k8s-sync-env
     with:
       environment: ${{ inputs.environment }}
       core-image-tag: ${{ inputs.core-image-tag }}
